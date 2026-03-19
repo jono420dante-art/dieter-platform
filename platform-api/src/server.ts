@@ -56,6 +56,29 @@ const musicService = {
       providerVoice: opts.voiceId,
     };
   },
+
+  async extendTrack(opts: { projectId: string; masterUrl: string; bars: number }) {
+    const id = Date.now();
+    return {
+      extendedUrl: `https://cdn.yourdomain.com/audio/${id}-extended.mp3`,
+      addedBars: opts.bars,
+    };
+  },
+};
+
+const stemService = {
+  async split(opts: { audioUrl: string }) {
+    const id = Date.now();
+    return {
+      jobId: `stem-${id}`,
+      stems: {
+        vocals: `https://cdn.yourdomain.com/audio/${id}-vocals.wav`,
+        drums: `https://cdn.yourdomain.com/audio/${id}-drums.wav`,
+        bass: `https://cdn.yourdomain.com/audio/${id}-bass.wav`,
+        instruments: `https://cdn.yourdomain.com/audio/${id}-instruments.wav`,
+      },
+    };
+  },
 };
 
 const videoService = {
@@ -150,6 +173,25 @@ const aiTextAgent = {
         "Every step I take is mapped in starlight,",
         "The drum talks to my heartbeat in secret code.",
       ],
+    };
+  },
+
+  async coproducerChat(input: { project: any; message: string; history: any[] }) {
+    const t = input.project?.title || "Untitled";
+    const g = input.project?.genre || "music";
+    const m = input.message?.toLowerCase() || "";
+    if (m.includes("extend") || m.includes("longer")) {
+      return { reply: "Use the Extend Track action in the Generator panel to add 8–16 bars. I can suggest a bridge or outro section based on your mood.", action: "extend" };
+    }
+    if (m.includes("stem") || m.includes("split") || m.includes("separate")) {
+      return { reply: "Use Stem Separation to split your master into vocals, drums, bass, and instruments. Each stem can be exported for your DAW.", action: "stems" };
+    }
+    if (m.includes("sample") || m.includes("library")) {
+      return { reply: "Open the Sample Library to browse royalty-free sounds. You can add them to your project or use them as inspiration.", action: "samples" };
+    }
+    return {
+      reply: `For "${t}" (${g}): Try generating vocals if you have lyrics, or use Idea Sparks for fresh prompts. The Video Lab can render beat-synced visuals. Need stems, extend, or samples?`,
+      action: null,
     };
   },
 };
@@ -319,6 +361,72 @@ app.get("/api/video/job/:id", async (req, res) => {
   const job = db.videoJobs.find((j: any) => j.id === id);
   if (!job) return res.status(404).json({ error: "Job not found" });
   res.json(job);
+});
+
+/* ─── TwoShot-style: Stem Separation ───────────────────────────────────────── */
+app.post("/api/stems/split", async (req, res) => {
+  const { projectId } = req.body;
+  const project = db.projects.get(projectId);
+  if (!project || !project.assets?.masterUrl) {
+    return res.status(400).json({ error: "Project or master track missing" });
+  }
+  const id = Date.now();
+  const stems = {
+    vocals: `https://cdn.yourdomain.com/audio/${id}-vocals.wav`,
+    drums: `https://cdn.yourdomain.com/audio/${id}-drums.wav`,
+    bass: `https://cdn.yourdomain.com/audio/${id}-bass.wav`,
+    instruments: `https://cdn.yourdomain.com/audio/${id}-instruments.wav`,
+  };
+  if (!project.assets.stems) project.assets.stems = {};
+  Object.assign(project.assets.stems, stems);
+  db.projects.set(projectId, project);
+  res.json({ ok: true, stems });
+});
+
+/* ─── TwoShot-style: Extend Track ─────────────────────────────────────────── */
+app.post("/api/generate/extend", async (req, res) => {
+  const { projectId, bars = 8, section = "outro" } = req.body;
+  const project = db.projects.get(projectId);
+  if (!project || !project.assets?.masterUrl) {
+    return res.status(400).json({ error: "Project or master track missing" });
+  }
+  const id = Date.now();
+  const extendedUrl = `https://cdn.yourdomain.com/audio/${id}-extended.wav`;
+  project.assets.masterUrl = extendedUrl;
+  db.projects.set(projectId, project);
+  res.json({ ok: true, trackUrl: extendedUrl, addedBars: bars, section });
+});
+
+/* ─── TwoShot-style: AI Coproducer Chat ────────────────────────────────────── */
+app.post("/api/coproducer/chat", async (req, res) => {
+  const { projectId, message, history = [] } = req.body;
+  const project = db.projects.get(projectId) || { id: projectId, title: "Untitled", genre: "music" };
+  const data = await aiTextAgent.coproducerChat({ project, message, history });
+  res.json(data);
+});
+
+/* ─── TwoShot-style: Sample Library ─────────────────────────────────────────── */
+const SAMPLE_LIBRARY = [
+  { id: "s1", name: "Trap 808 Kick", genre: "Trap", bpm: 140, url: "https://cdn.yourdomain.com/samples/kick-808.wav" },
+  { id: "s2", name: "Cosmic Pad", genre: "Ambient", bpm: 90, url: "https://cdn.yourdomain.com/samples/pad-cosmic.wav" },
+  { id: "s3", name: "Neon Hi-Hat", genre: "Trap", bpm: 140, url: "https://cdn.yourdomain.com/samples/hihat-neon.wav" },
+  { id: "s4", name: "Bass Drop", genre: "EDM", bpm: 128, url: "https://cdn.yourdomain.com/samples/bass-drop.wav" },
+  { id: "s5", name: "Synth Lead", genre: "Synthwave", bpm: 110, url: "https://cdn.yourdomain.com/samples/lead-synth.wav" },
+  { id: "s6", name: "Vocal Chops", genre: "Pop", bpm: 120, url: "https://cdn.yourdomain.com/samples/vocal-chops.wav" },
+];
+app.get("/api/samples", (_req, res) => {
+  res.json({ samples: SAMPLE_LIBRARY });
+});
+
+/* ─── TwoShot-style: Export Stems for DAW ──────────────────────────────────── */
+app.get("/api/export/stems/:projectId", async (req, res) => {
+  const { projectId } = req.params;
+  const project = db.projects.get(projectId);
+  if (!project?.assets?.stems) {
+    return res.status(400).json({ error: "No stems available. Generate a track or run stem separation first." });
+  }
+  const zipUrl = `https://cdn.yourdomain.com/exports/${projectId}-stems.zip`;
+  res.json({ ok: true, zipUrl, stems: project.assets.stems });
 });
 
 const PORT = Number(process.env.PORT || 3000);

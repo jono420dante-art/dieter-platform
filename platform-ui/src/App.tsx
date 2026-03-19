@@ -10,9 +10,19 @@ type Project = {
   genre: string;
   mood: string;
   lyrics?: string;
+  assets?: { masterUrl?: string; stems?: Record<string, string>; vocalsUrl?: string };
 };
 
 type VideoStyle = "universe" | "studio" | "story";
+
+// Mureka-style mode tabs
+type CreateMode = "easy" | "custom" | "vocal" | "lyrics" | "instrumental";
+
+// Style chips (Mureka-style)
+const STYLE_CHIPS = [
+  "Dreamy", "Joyful", "Anime OST", "FM Synth", "Cloud Rap", "Singer-Songwriter",
+  "Half Time", "Moody", "Wavetable Synth", "Liquid DnB", "Trap", "Cosmic", "Neon",
+];
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const voices = [
@@ -57,6 +67,9 @@ export default function App() {
   const [universeActive, setUniverseActive] = useState(false);
   const [videoStyle, setVideoStyle]         = useState<VideoStyle>("universe");
   const [bpm, setBpm]                       = useState(140);
+
+  // Mureka-style create mode (Easy, Custom, Vocal, Lyrics, Instrumental)
+  const [createMode, setCreateMode] = useState<CreateMode>("custom");
 
   async function callApi(path: string, body: any) {
     setStatus(`Calling ${path}…`);
@@ -109,38 +122,64 @@ export default function App() {
       <UniverseCanvas bpm={bpm} active={universeActive} style={videoStyle} />
 
       <div className="app" style={{ position: "relative", zIndex: 1 }}>
-        {/* ── Top bar ── */}
-        <header className="topBar">
-          <div className="logo">
-            <span className="dot" />
-            DIETER PRO
+        {/* ── Mureka-style nav bar ── */}
+        <header className="topBar mureka-nav">
+          <nav className="nav-main">
+            <a href="#" className="logo">
+              <span className="dot" />
+              DIETER PRO
+            </a>
+            <a href="#">Create Music</a>
+            <a href="#">Create Speech</a>
+            <a href="#">Studio</a>
+          </nav>
+          <div className="nav-sub">
+            <a href="#">New</a>
+            <a href="#">Music Edit</a>
+            <a href="#">Library</a>
+            <a href="#">Subscribe</a>
+            <a href="#">API Platform</a>
           </div>
-          <div className="topInfo">
-            <span>New Era Musik Studio</span>
+          <div className="topInfo user-actions">
+            <span className="gold">0 Gold</span>
+            <a href="#" className="btn btn--sm btn--premier">Go Premier</a>
+            <a href="#">Invite & Earn</a>
             <span className="status">{status}</span>
+            {universeActive && (
+              <button className="btn btn--kill" onClick={() => setUniverseActive(false)} title="Stop universe">✕ Universe</button>
+            )}
           </div>
-          {universeActive && (
-            <button
-              className="btn btn--kill"
-              onClick={() => setUniverseActive(false)}
-              title="Stop universe visuals"
-            >
-              ✕ Universe
-            </button>
-          )}
         </header>
 
         {/* ── Main panels ── */}
         <main className="layout">
-          {/* LEFT column */}
-          <section className="left">
-            <ProjectEditor project={project} onChange={setProject} />
-            <GeneratorPanel project={project} callApi={callApi} bpm={bpm} setBpm={setBpm} />
-            <VocalPanel project={project} callApi={callApi} />
-          </section>
+          {/* LEFT bar (control room aesthetic) */}
+          <aside className="leftBar">
+            <div className="leftBar__bg" aria-hidden="true" />
+            <div className="leftBar__glow leftBar__glow--cyan" aria-hidden="true" />
+            <div className="leftBar__glow leftBar__glow--purple" aria-hidden="true" />
+            <div className="leftBar__slats" aria-hidden="true" />
+            <section className="leftBar__content">
+              <MurekaCreationForm
+                project={project}
+                onChange={setProject}
+                callApi={callApi}
+                bpm={bpm}
+                setBpm={setBpm}
+                createMode={createMode}
+                setCreateMode={setCreateMode}
+                setSuggestions={setSuggestions}
+              />
+              <ProjectEditor project={project} onChange={setProject} />
+              <GeneratorPanel project={project} callApi={callApi} bpm={bpm} setBpm={setBpm} />
+              <VocalPanel project={project} callApi={callApi} />
+            </section>
+          </aside>
 
           {/* CENTRE column */}
           <section className="center">
+            <ProjectEditor project={project} onChange={setProject} />
+            <StemSeparationPanel project={project} callApi={callApi} />
             <SeoRoiPanel
               project={project}
               seo={seo}
@@ -158,6 +197,8 @@ export default function App() {
 
           {/* RIGHT column */}
           <section className="right">
+            <CoproducerPanel project={project} callApi={callApi} />
+            <SampleLibraryPanel />
             <VideoPanel
               project={project}
               callApi={callApi}
@@ -179,56 +220,152 @@ export default function App() {
   );
 }
 
-// ─── Project Editor ───────────────────────────────────────────────────────────
-function ProjectEditor({
+// ─── Mureka-style Creation Form ───────────────────────────────────────────────
+function MurekaCreationForm({
   project,
   onChange,
+  callApi,
+  bpm,
+  setBpm,
+  createMode,
+  setCreateMode,
+  setSuggestions,
 }: {
   project: Project;
   onChange: (p: Project) => void;
+  callApi: any;
+  bpm: number;
+  setBpm: (v: number) => void;
+  createMode: CreateMode;
+  setCreateMode: (m: CreateMode) => void;
+  setSuggestions: (s: any) => void;
 }) {
+  const [engine, setEngine] = useState<"eleven" | "musicgen">("eleven");
+  const TABS: { id: CreateMode; label: string }[] = [
+    { id: "easy", label: "Easy" },
+    { id: "custom", label: "Custom" },
+    { id: "vocal", label: "Vocal" },
+    { id: "lyrics", label: "Lyrics" },
+    { id: "instrumental", label: "Instrumental" },
+  ];
+
+  async function optimizeLyrics() {
+    const data = await callApi("/api/suggest/words", { mood: project.mood, topic: "lyrics", language: "en" });
+    setSuggestions(data);
+    if (data?.starterLines?.length) {
+      onChange({ ...project, lyrics: (project.lyrics || "") + "\n" + data.starterLines[0] });
+    }
+  }
+
+  async function generateLyrics() {
+    const data = await callApi("/api/suggest/words", { mood: project.mood, topic: project.genre || "song", language: "en" });
+    setSuggestions(data);
+    if (data?.starterLines?.length) {
+      onChange({ ...project, lyrics: data.starterLines.join("\n") });
+    }
+  }
+
+  async function create() {
+    await callApi("/api/generate/music", {
+      prompt: `${project.mood} ${project.genre} track`,
+      genre: project.genre,
+      mood: project.mood,
+      bpm,
+      engine,
+      projectId: project.id,
+    });
+  }
+
   return (
-    <div className="panel">
-      <h2>Project</h2>
-      <label>
-        Title
-        <input
-          value={project.title}
-          onChange={(e) => onChange({ ...project, title: e.target.value })}
-        />
-      </label>
-      <label>
-        Description
+    <div className="panel mureka-form">
+      <div className="mode-tabs">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`tab ${createMode === t.id ? "active" : ""}`}
+            onClick={() => setCreateMode(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="form-group">
+        <label>Enter lyrics here or leave blank for instrumental</label>
         <textarea
-          value={project.description}
-          onChange={(e) => onChange({ ...project, description: e.target.value })}
+          value={project.lyrics ?? ""}
+          onChange={(e) => onChange({ ...project, lyrics: e.target.value })}
+          placeholder="Enter your lyrics..."
+          className="mureka-textarea"
+          rows={4}
         />
-      </label>
-      <div className="row2">
+        <div className="lyrics-actions">
+          <button type="button" className="btn btn--secondary" onClick={optimizeLyrics}>Optimize</button>
+          <button type="button" className="btn btn--secondary" onClick={generateLyrics}>Generate Lyrics</button>
+        </div>
+      </div>
+
+      <div className="form-group">
+        <label>Style, mood, instrument</label>
+        <input
+          type="text"
+          value={project.mood}
+          onChange={(e) => onChange({ ...project, mood: e.target.value })}
+          placeholder="e.g. Dreamy"
+        />
+        <div className="style-chips">
+          {STYLE_CHIPS.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              className="style-chip"
+              onClick={() => onChange({ ...project, mood: chip })}
+            >
+              {chip}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="form-group row2">
         <label>
-          Genre
-          <input
-            value={project.genre}
-            onChange={(e) => onChange({ ...project, genre: e.target.value })}
-          />
+          Engine
+          <select value={engine} onChange={(e) => setEngine(e.target.value as any)}>
+            <option value="eleven">Eleven</option>
+            <option value="musicgen">MusicGen</option>
+          </select>
         </label>
         <label>
-          Mood
-          <input
-            value={project.mood}
-            onChange={(e) => onChange({ ...project, mood: e.target.value })}
-          />
+          BPM
+          <input type="number" value={bpm} min={60} max={220} onChange={(e) => setBpm(Number(e.target.value))} />
         </label>
       </div>
-      <label>
-        Lyrics / Poem
-        <textarea
-          value={project.lyrics}
-          onChange={(e) => onChange({ ...project, lyrics: e.target.value })}
-          placeholder="Write your poem, hook, or full lyrics here…"
-          style={{ minHeight: "110px" }}
+
+      <div className="form-group">
+        <label>Vocal Gender</label>
+        <div className="vocal-gender">
+          <label className="radio-wrap">
+            <input type="radio" name="vocal" value="female" defaultChecked /> <span>Female</span>
+          </label>
+          <label className="radio-wrap">
+            <input type="radio" name="vocal" value="male" /> <span>Male</span>
+          </label>
+        </div>
+      </div>
+
+      <div className="form-group">
+        <label>Song title</label>
+        <input
+          value={project.title}
+          onChange={(e) => onChange({ ...project, title: e.target.value.slice(0, 50) })}
+          placeholder="Song title"
+          maxLength={50}
         />
-      </label>
+        <div className="char-count">{project.title.length}/50</div>
+      </div>
+
+      <button type="button" className="btn btn--create" onClick={create}>Create</button>
     </div>
   );
 }
@@ -258,6 +395,13 @@ function GeneratorPanel({
     });
   }
 
+  async function extend() {
+    await callApi("/api/generate/extend", {
+      projectId: project.id,
+      bars: 16,
+    });
+  }
+
   return (
     <div className="panel">
       <h2>AI Music Generator</h2>
@@ -280,9 +424,14 @@ function GeneratorPanel({
           />
         </label>
       </div>
-      <button className="btn" onClick={generate}>
-        Generate Track
-      </button>
+      <div className="btn-row">
+        <button className="btn" onClick={generate}>
+          Generate Track
+        </button>
+        <button className="btn btn--secondary" onClick={extend} title="Add 8–16 bars">
+          Extend Track
+        </button>
+      </div>
     </div>
   );
 }
@@ -403,6 +552,146 @@ function DirectorPanel({
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Stem Separation (TwoShot-style) ───────────────────────────────────────────
+function StemSeparationPanel({
+  project,
+  callApi,
+}: {
+  project: Project;
+  callApi: any;
+}) {
+  const [stems, setStems] = useState<Record<string, string> | null>(null);
+
+  async function split() {
+    const data = await callApi("/api/stems/split", { projectId: project.id });
+    if (data?.stems) setStems(data.stems);
+  }
+
+  return (
+    <div className="panel">
+      <h2>Stem Separation</h2>
+      <p className="style-desc">Split master into vocals, drums, bass, instruments for DAW.</p>
+      <button className="btn" onClick={split} disabled={!project.assets?.masterUrl}>
+        Split Track into Stems
+      </button>
+      {stems && (
+        <div className="seoBlock" style={{ marginTop: "0.75rem" }}>
+          <strong>Stems</strong>
+          <ul style={{ paddingLeft: "1rem", margin: "0.25rem 0 0" }}>
+            {Object.entries(stems).map(([k, v]) => (
+              <li key={k}><a href={v} target="_blank" rel="noreferrer">{k}</a></li>
+            ))}
+          </ul>
+          <button
+            className="btn btn--secondary"
+            onClick={async () => {
+              const res = await fetch(`${API_BASE}/api/export/stems/${project.id}`);
+              const d = await res.json();
+              if (d?.zipUrl) window.open(d.zipUrl, "_blank");
+            }}
+          >
+            Export for DAW (ZIP)
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── AI Coproducer Chat (TwoShot-style) ───────────────────────────────────────
+function CoproducerPanel({
+  project,
+  callApi,
+}: {
+  project: Project;
+  callApi: any;
+}) {
+  const [msg, setMsg] = useState("");
+  const [history, setHistory] = useState<{ role: string; text: string }[]>([]);
+
+  async function send() {
+    if (!msg.trim()) return;
+    const userMsg = msg.trim();
+    setMsg("");
+    setHistory((h) => [...h, { role: "user", text: userMsg }]);
+    const data = await callApi("/api/coproducer/chat", {
+      projectId: project.id,
+      message: userMsg,
+      history: history.slice(-4),
+    });
+    if (data?.reply) {
+      setHistory((h) => [...h, { role: "assistant", text: data.reply }]);
+    }
+  }
+
+  return (
+    <div className="panel coproducer-panel">
+      <h2>AI Coproducer</h2>
+      <p className="style-desc">Ask for extend, stems, samples, or creative ideas.</p>
+      <div className="coproducer-log">
+        {history.length === 0 ? (
+          <p className="small">Try: &quot;How do I extend this track?&quot; or &quot;Split stems&quot;</p>
+        ) : (
+          history.map((h, i) => (
+            <div key={i} className={h.role === "user" ? "coproducer-user" : "coproducer-bot"}>
+              {h.text}
+            </div>
+          ))
+        )}
+      </div>
+      <div className="coproducer-input-row">
+        <input
+          value={msg}
+          onChange={(e) => setMsg(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && send()}
+          placeholder="Ask the coproducer…"
+        />
+        <button className="btn" onClick={send}>
+          Send
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Sample Library (TwoShot-style) ───────────────────────────────────────────
+function SampleLibraryPanel(_opts: { callApi?: any }) {
+  const [samples, setSamples] = useState<any[]>([]);
+
+  async function load() {
+    const res = await fetch(`${import.meta.env.VITE_API_BASE || "http://localhost:3000"}/api/samples`);
+    const data = await res.json();
+    setSamples(data.samples || []);
+  }
+
+  if (samples.length === 0) {
+    return (
+      <div className="panel">
+        <h2>Sample Library</h2>
+        <p className="style-desc">Royalty-free sounds. Browse and add to your project.</p>
+        <button className="btn" onClick={load}>
+          Load Samples
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="panel">
+      <h2>Sample Library</h2>
+      <div className="sample-grid">
+        {samples.map((s) => (
+          <div key={s.id} className="sample-card">
+            <strong>{s.name}</strong>
+            <span className="small">{s.genre} · {s.bpm} BPM</span>
+            <a href={s.url} target="_blank" rel="noreferrer" className="btn btn--sm">Use</a>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
