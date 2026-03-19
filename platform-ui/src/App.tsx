@@ -370,6 +370,22 @@ function MurekaCreationForm({
   );
 }
 
+// ─── Project Editor (compact) ──────────────────────────────────────────────────
+function ProjectEditor({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
+  return (
+    <div className="panel panel--compact">
+      <h2>Project</h2>
+      <label>Description</label>
+      <textarea
+        value={project.description}
+        onChange={(e) => onChange({ ...project, description: e.target.value })}
+        placeholder="Track description…"
+        rows={2}
+      />
+    </div>
+  );
+}
+
 // ─── Generator Panel ──────────────────────────────────────────────────────────
 function GeneratorPanel({
   project,
