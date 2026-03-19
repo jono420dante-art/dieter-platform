@@ -224,6 +224,100 @@ button:disabled {
   margin-top: 0.4rem;
 }
 
+/* ── HD background image layer ───────────────────────────────────────────── */
+.hd-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0.22;
+  filter: saturate(1.6) brightness(0.65);
+  transition: background-image 1.2s ease, opacity 1s ease;
+  pointer-events: none;
+}
+
+/* ── Video Lab panel extras ──────────────────────────────────────────────── */
+.video-panel { border-color: rgba(0, 255, 255, 0.35); }
+
+.style-desc {
+  font-size: 0.7rem;
+  color: #8080cc;
+  margin: 0.35rem 0 0.6rem;
+  line-height: 1.5;
+  font-style: italic;
+}
+
+.video-bpm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0.5rem 0;
+  font-size: 0.72rem;
+  color: #b0b0ff;
+}
+.video-bpm-row strong { color: #00ffff; }
+
+/* Live pulse indicator */
+.pulse-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #00ffaa;
+  box-shadow: 0 0 8px #00ffaa;
+  margin-right: 4px;
+  animation: pulse-live 1s infinite;
+}
+@keyframes pulse-live {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.4; transform: scale(0.7); }
+}
+
+/* HD background thumbnail strip */
+.bg-preview-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+.bg-thumb {
+  flex: 1;
+  height: 46px;
+  border-radius: 8px;
+  border: 2px solid rgba(100,100,255,0.25);
+  background-size: cover;
+  background-position: center;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  transition: border-color 0.3s, transform 0.2s;
+  box-shadow: none;
+  background-color: transparent;
+}
+.bg-thumb:hover { border-color: #00ffff; transform: scale(1.06); }
+.bg-thumb.active { border-color: #ff00aa; box-shadow: 0 0 12px rgba(255,0,170,0.5); }
+
+/* Stop button variant */
+.btn--stop {
+  background: linear-gradient(45deg, #330000, #660022);
+  color: #ff6688;
+  box-shadow: 0 4px 16px rgba(255, 0, 60, 0.25);
+}
+.btn--stop:hover { box-shadow: 0 8px 24px rgba(255, 0, 60, 0.5); }
+
+/* Kill universe button in topbar */
+.btn--kill {
+  font-size: 0.7rem;
+  padding: 0.4rem 0.9rem;
+  margin: 0;
+  background: rgba(255, 0, 60, 0.18);
+  color: #ff6688;
+  border: 1px solid rgba(255,0,60,0.3);
+  box-shadow: none;
+}
+.btn--kill:hover { background: rgba(255,0,60,0.32); box-shadow: none; transform: none; }
+
 /* Responsive */
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr 1fr; }
